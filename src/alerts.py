@@ -38,17 +38,20 @@ class AlertSender:
         if not consent:
             return "disabled"
         token = os.environ.get("DRIVEGUARD_TELEGRAM_TOKEN")
-        chat = os.environ.get("DRIVEGUARD_TELEGRAM_CHAT_ID")
+        chats = list(dict.fromkeys(x.strip() for x in os.environ.get('DRIVEGUARD_TELEGRAM_CHAT_ID', '').split(',') if x.strip()))[:5]
         now = self.clock()
         if now - self.last_attempt < self.cooldown:
             return "cooldown"
         self.last_attempt = now
-        if not token or not chat:
+        if not token or not chats:
             return "not configured"
-        payload = json.dumps({"chat_id": chat, "text": "DriveGuard experimental fatigue indicator triggered. Please check in when safe."}).encode()
-        try:
-            req = Request("https://api.telegram.org/bot" + token + "/sendMessage", data=payload, headers={"Content-Type": "application/json"})
-            with urlopen(req, timeout=5) as response:
-                return "sent" if json.load(response).get("ok") else "failed"
-        except Exception:
-            return "failed"
+        sent = 0
+        for chat in chats:
+            payload = json.dumps({"chat_id": chat, "text": "DriveGuard experimental fatigue indicator triggered. Please check in when safe."}).encode()
+            try:
+                req = Request("https://api.telegram.org/bot" + token + "/sendMessage", data=payload, headers={"Content-Type": "application/json"})
+                with urlopen(req, timeout=5) as response:
+                    sent += bool(json.load(response).get("ok"))
+            except Exception:
+                continue
+        return "sent" if sent == len(chats) else "partial delivery" if sent else "failed"
