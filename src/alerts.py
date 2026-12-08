@@ -19,7 +19,7 @@ class AlertSender:
         if not consent:
             return 'disabled'
         with self._lock:
-            if self._pending is not None and not self._pending.done():
+            if self._pending is not None:
                 return 'pending'
             if self.clock() - self.last_attempt < self.cooldown:
                 return 'cooldown'
@@ -39,12 +39,12 @@ class AlertSender:
             return "disabled"
         token = os.environ.get("DRIVEGUARD_TELEGRAM_TOKEN")
         chat = os.environ.get("DRIVEGUARD_TELEGRAM_CHAT_ID")
-        if not token or not chat:
-            return "not configured"
         now = self.clock()
         if now - self.last_attempt < self.cooldown:
             return "cooldown"
         self.last_attempt = now
+        if not token or not chat:
+            return "not configured"
         payload = json.dumps({"chat_id": chat, "text": "DriveGuard experimental fatigue indicator triggered. Please check in when safe."}).encode()
         try:
             req = Request("https://api.telegram.org/bot" + token + "/sendMessage", data=payload, headers={"Content-Type": "application/json"})
