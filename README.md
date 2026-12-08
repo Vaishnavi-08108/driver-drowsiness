@@ -1,61 +1,140 @@
-# Driver Drowsiness System
+# DriveGuard — Driver Drowsiness Detection System
 
-A small, experimental Python application that estimates eye closure from a webcam feed. It uses MediaPipe Face Mesh landmarks to calculate the eye aspect ratio (EAR) and mouth aspect ratio (MAR), and tracks closed-eye time with a rolling PERCLOS metric. A Streamlit interface displays measurements and an optional Arduino sketch can drive a buzzer.
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
+![OpenCV](https://img.shields.io/badge/OpenCV-Computer%20Vision-green)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-Face%20Mesh-orange)
+![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-red)
+![Status](https://img.shields.io/badge/Status-Experimental-yellow)
 
-> This is a learning prototype, not a certified driver-monitoring or safety system. Do not rely on it to prevent accidents or replace rest, safe driving, or vehicle safety equipment.
+DriveGuard is a computer vision prototype that explores how facial landmarks and temporal eye-closure patterns can be used to identify potential driver fatigue.
 
-## Architecture
+## Problem statement
+
+Driver fatigue can impair attention and reaction time. DriveGuard explores a camera-based approach to estimating visible fatigue indicators using ordinary webcam hardware, without requiring wearable sensors.
+
+## Core features
+
+- Facial landmark extraction using MediaPipe Face Mesh.
+- Eye Aspect Ratio (EAR) calculated from both eyes.
+- Mouth Aspect Ratio (MAR) for estimating mouth opening.
+- Rolling PERCLOS estimation and consecutive-frame tracking.
+- Three-state fatigue classification: alert, mild fatigue and critical drowsiness.
+- Eye and mouth landmark overlays in the detector module.
+- Experimental Streamlit dashboard and optional Arduino buzzer sketch.
+
+## System architecture
 
 ![System architecture](docs/architecture.png)
 
-Camera frames are passed to MediaPipe for facial landmarks. `src/detector.py` calculates EAR and MAR, and `src/analytics.py` tracks the fraction of observed time with eyes closed. `src/app.py` presents a manual webcam capture dashboard. An optional serial-connected Arduino can receive `ALERT` and `CLEAR` commands to operate a buzzer.
+The intended processing pipeline is:
 
-## Requirements
+```mermaid
+flowchart LR
+    A[Webcam] --> B[OpenCV]
+    B --> C[MediaPipe Face Mesh]
+    C --> D[EAR and MAR]
+    D --> E[Rolling analytics]
+    E --> F[Fatigue classification]
+    F -.-> G[Streamlit dashboard]
+    F -.-> H[Optional buzzer]
+```
 
-- Python 3.10 through 3.12
-- A webcam, if using live capture
-- Windows, macOS, or Linux; MediaPipe wheel availability depends on the platform and Python version
-- Arduino-compatible board and buzzer only if using the optional hardware alert
+Dashed connections represent integration work that is not yet verified end to end.
 
-## Setup
+## Detection methodology
 
-Create and activate a virtual environment, then install the pinned dependencies:
+| Metric | Purpose |
+| --- | --- |
+| EAR | Measures eye opening relative to eye width. |
+| MAR | Measures mouth opening relative to mouth width. |
+| PERCLOS | Estimates the proportion of recent valid frames classified as eyes closed. |
+
+The analytics module uses configurable thresholds, consecutive-frame streaks and a rolling window. Missing-face observations are excluded from the eye-closure window rather than treated as closed eyes. Frame-based PERCLOS is an approximation of time-based eye closure and depends on sampling consistency.
+
+## Technology stack
+
+| Component | Technology |
+| --- | --- |
+| Language | Python |
+| Computer vision | OpenCV |
+| Facial landmarks | MediaPipe Face Mesh |
+| Numerical computation | NumPy |
+| Dashboard | Streamlit |
+| Optional hardware | Arduino, buzzer, PySerial |
+
+## Project structure
+
+```text
+driver-drowsiness/
+├── src/
+│   ├── app.py          # Experimental dashboard
+│   ├── detector.py     # Facial landmarks and aspect ratios
+│   ├── analytics.py    # Rolling metrics and fatigue classification
+│   └── config.py       # Configuration and thresholds
+├── hardware/
+│   └── buzzer_alert/
+│       └── buzzer_alert.ino
+├── docs/
+│   └── architecture.png
+├── tests/
+├── requirements.txt
+└── README.md
+```
+
+## Getting started
+
+Python 3.10–3.12 is recommended, subject to MediaPipe compatibility on your platform. A webcam is required for camera experiments.
 
 ```powershell
+git clone https://github.com/Vaishnavi-08108/driver-drowsiness.git
+cd driver-drowsiness
 py -3.10 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-On macOS or Linux, activate with `source .venv/bin/activate` instead. To install the local package metadata for development, run `pip install -e .`.
+On macOS or Linux, create the environment with a compatible Python interpreter and activate it using `source .venv/bin/activate`.
 
-## Run
+### Dashboard entry point
 
-From the project root:
-
-```text
-streamlit run src/app.py
+```bash
+python -m streamlit run src/app.py
 ```
 
-Allow camera access when prompted, enable camera capture in the dashboard, and capture frames periodically. The dashboard calculates metrics for each captured frame; it does not continuously monitor in the background. Camera access and MediaPipe are loaded only when capture is requested.
+**Current integration limitation:** The dashboard is designed for manual frame capture, but its imports and analytics calls do not currently match the detector and analytics module interfaces on the main branch. These need to be reconciled before the dashboard can be considered runnable end to end. Continuous monitoring is not implemented in this dashboard.
 
-## Configuration and Metrics
+### Tests
 
-Adjust the constants in `src/config.py` for eye-closure EAR, PERCLOS alert fraction, and analysis window duration. EAR and MAR are dimensionless ratios derived from six ordered landmark points. PERCLOS is the estimated fraction of observed time in the rolling window for which EAR is below the closure threshold. It is an estimate based on sampled frames, not a diagnosis.
-
-## Optional Buzzer
-
-The sketch in `hardware/buzzer_alert/buzzer_alert.ino` listens at 9600 baud for newline-terminated `ALERT` and `CLEAR` messages and switches the buzzer on digital pin 8. Connect the buzzer and board according to the board manufacturer's electrical guidance. The Python dashboard currently reports the alert in the UI; serial transport is intentionally left optional and is not automatically opened.
-
-## Tests
-
-The metric tests do not require a webcam or MediaPipe:
-
-```text
+```bash
 python -m unittest discover -s tests -v
 ```
 
-## Data and Privacy
+Test results and webcam performance have not been independently verified for this README revision.
 
-No sample clips are included. Place only user-provided local test data under `data/`; that directory is excluded from Git by default. Obtain consent before recording or analyzing anyone, and handle face video as sensitive personal data.
+### Optional hardware
+
+The Arduino sketch is intended to receive newline-terminated `ALERT` and `CLEAR` commands over serial at 9600 baud and control a buzzer on digital pin 8. Automatic serial integration with the dashboard is not currently established. Follow the board manufacturer's electrical guidance.
+
+## Current status and roadmap
+
+- [x] Facial feature extraction module
+- [x] EAR and MAR geometry
+- [x] Rolling-window fatigue classification logic
+- [ ] Reconcile dashboard and core module interfaces
+- [ ] Validate continuous webcam monitoring and sampling consistency
+- [ ] Add individual calibration and evaluate detection accuracy
+- [ ] Integrate and verify hardware and emergency notification workflows
+- [ ] Evaluate performance under varied lighting, camera angles and eyewear
+
+Checked items indicate code present in the repository, not independently validated performance.
+
+## Privacy and safety
+
+Use only consented recordings and keep facial video and personal data out of the repository. Local test data can be placed under the ignored `data/` directory.
+
+DriveGuard is an educational engineering prototype, not a certified driver-monitoring system or medical diagnostic tool. It must not be relied upon to determine fitness to drive, prevent accidents or replace rest and established vehicle safety equipment.
+
+---
+
+**DriveGuard** | Computer Vision · Human-Centered Safety · Applied Python Engineering
