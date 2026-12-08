@@ -16,7 +16,10 @@ py -3.11 -m venv .venv
 Use a stationary consenting participant only. Follow VALIDATION.md. Do not claim clinical or road safety performance.
 
 ## Status
-Previous CI run 48091579849 succeeded. Dependency smoke job added subsequently; its outcome is pending. Webcam, Telegram credentials, Arduino, live phone GPS, representative labelled dataset and end-to-end latency remain unverified or unimplemented. Time-weighted closure is informational only. No secrets should be committed.
+CI run 48094760034 succeeded, including runtime dependency installation and detector import checks. A Streamlit startup test was added subsequently; its outcome is pending. Webcam, Telegram credentials, Arduino, live phone GPS, representative labelled dataset and end-to-end latency remain unverified or unimplemented. Time-weighted closure is informational only. No secrets should be committed.
 
 ## Next engineering steps
 Verify dependency installation and camera startup. Collect consented stationary labelled recordings, evaluate participant-separated held-out data, and report uncertainty. Implement browser/device GPS only with explicit permission, freshness and accuracy checks. Do not substitute manually entered coordinates for live GPS. Review all changes before merging.
+
+## Dashboard startup regression
+Run python -m unittest discover -s tests -p 'test_dashboard_smoke.py' -v after installing dependencies. This does not exercise camera capture or browser appearance.
