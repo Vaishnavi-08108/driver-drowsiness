@@ -9,7 +9,9 @@ from src.temporal import TimeClosure
 
 def main():
     st.set_page_config(page_title="DriveGuard", layout="wide")
-    st.title("DriveGuard | Fatigue monitoring")
+    st.title("DriveGuard")
+    st.caption("Computer vision • Fatigue indicators • Experimental notifications")
+    st.sidebar.header("Monitoring settings")
     st.warning("Experimental prototype. Use only while stationary; not a driving safety device.")
     threshold = st.sidebar.slider("Eye closure threshold", 0.10, 0.40, config.EAR_THRESHOLD, 0.01)
     duration = st.sidebar.slider("Session duration (seconds)", 5, 60, 15)
@@ -32,7 +34,9 @@ def main():
     previous_outcome = st.session_state.sender.poll()
     if previous_outcome:
         st.info("Previous notification: " + previous_outcome)
-    if not st.button("Start bounded webcam session"):
+    if not st.button("Start monitoring", type="primary"):
+        st.subheader("Ready to monitor")
+        st.write("Configure your session, sit in front of the local camera and start monitoring. No video is saved by this application.")
         return
     try:
         import cv2
@@ -48,9 +52,14 @@ def main():
     performance = st.empty()
     calibrated = not calibrate
     camera = None
-    preview = st.empty()
-    metrics = st.empty()
-    status = st.empty()
+    video_col, telemetry_col = st.columns([3, 2])
+    with video_col:
+        st.subheader("Live camera")
+        preview = st.empty()
+    with telemetry_col:
+        st.subheader("Session telemetry")
+        status = st.empty()
+        metrics = st.empty()
     try:
         camera = cv2.VideoCapture(config.CAMERA_INDEX)
         if not camera.isOpened():
@@ -81,7 +90,8 @@ def main():
                 weighted, coverage = temporal.update(time.monotonic(), result.eyes_closed if result.face_detected else None)
                 preview.image(annotated, channels="BGR")
                 with metrics.container():
-                    a, b, c, d = st.columns(4)
+                    a, b = st.columns(2)
+                    c, d = st.columns(2)
                     a.metric("EAR", "Unavailable" if ear is None else f"{ear:.3f}")
                     b.metric("MAR", "Unavailable" if mar is None else f"{mar:.3f}")
                     c.metric("Frame-based PERCLOS", f"{result.perclos:.1%}" if result.face_detected else "Unavailable")
