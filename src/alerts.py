@@ -15,7 +15,7 @@ class AlertSender:
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._pending = None
 
-    def submit(self, *, consent=False):
+    def submit(self, *, consent=False, location=None):
         if not consent:
             return 'disabled'
         with self._lock:
@@ -23,7 +23,7 @@ class AlertSender:
                 return 'pending'
             if self.clock() - self.last_attempt < self.cooldown:
                 return 'cooldown'
-            self._pending = self._executor.submit(self.send, consent=True)
+            self._pending = self._executor.submit(self.send, consent=True, location=location)
             return 'queued'
 
     def poll(self):
@@ -34,7 +34,7 @@ class AlertSender:
             self._pending = None
             return result
 
-    def send(self, *, consent=False):
+    def send(self, *, consent=False, location=None):
         if not consent:
             return "disabled"
         token = os.environ.get("DRIVEGUARD_TELEGRAM_TOKEN")
@@ -45,9 +45,15 @@ class AlertSender:
         self.last_attempt = now
         if not token or not chats:
             return "not configured"
+        message = 'DriveGuard experimental fatigue indicator triggered. Please check in when safe.'
+        if location is not None:
+            lat, lon = location
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                return 'invalid location'
+            message += f' User-provided location (not live GPS): https://maps.google.com/?q={lat},{lon}'
         sent = 0
         for chat in chats:
-            payload = json.dumps({"chat_id": chat, "text": "DriveGuard experimental fatigue indicator triggered. Please check in when safe."}).encode()
+            payload = json.dumps({"chat_id": chat, "text": message}).encode()
             try:
                 req = Request("https://api.telegram.org/bot" + token + "/sendMessage", data=payload, headers={"Content-Type": "application/json"})
                 with urlopen(req, timeout=5) as response:
