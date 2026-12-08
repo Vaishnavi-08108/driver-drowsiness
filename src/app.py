@@ -3,6 +3,8 @@ import time
 import streamlit as st
 from src import config
 from src.analytics import DrowsinessAnalytics
+from src.calibration import calibrated_threshold
+from src.alerts import AlertSender
 
 def main():
     st.set_page_config(page_title="DriveGuard", layout="wide")
@@ -10,6 +12,10 @@ def main():
     st.warning("Experimental prototype. Use only while stationary; not a driving safety device.")
     threshold = st.sidebar.slider("Eye closure threshold", 0.10, 0.40, config.EAR_THRESHOLD, 0.01)
     duration = st.sidebar.slider("Session duration (seconds)", 5, 60, 15)
+    calibrate = st.sidebar.checkbox("Calibrate using first 30 valid open-eye samples")
+    consent = st.sidebar.checkbox("Opt in to configured Telegram notifications")
+    if "sender" not in st.session_state:
+        st.session_state.sender = AlertSender()
     if not st.button("Start bounded webcam session"):
         return
     try:
@@ -19,6 +25,8 @@ def main():
         st.error(f"Camera dependencies unavailable: {exc}")
         return
     analytics = DrowsinessAnalytics(ear_threshold=threshold)
+    samples = []
+    calibrated = not calibrate
     camera = cv2.VideoCapture(config.CAMERA_INDEX)
     preview = st.empty()
     metrics = st.empty()
@@ -35,6 +43,15 @@ def main():
                     st.error("Camera frame unavailable; monitoring stopped.")
                     break
                 annotated, ear, mar = detector.process_frame(frame)
+                if not calibrated:
+                    preview.image(annotated, channels="BGR")
+                    status.info("Calibration: keep eyes naturally open while stationary.")
+                    if ear is not None and 0.1 <= ear <= 0.6:
+                        samples.append(ear)
+                    if len(samples) >= 30:
+                        analytics = DrowsinessAnalytics(ear_threshold=calibrated_threshold(samples))
+                        calibrated = True
+                    continue
                 result = analytics.update(ear, mar)
                 preview.image(annotated, channels="BGR")
                 with metrics.container():
@@ -46,6 +63,9 @@ def main():
                     status.warning("Face unavailable — no current fatigue assessment.")
                 elif result.state == config.STATE_CRITICAL_DROWSY:
                     status.error("Critical fatigue indicator detected.")
+                    outcome = st.session_state.sender.send(consent=consent)
+                    if outcome in ("sent", "failed", "not configured"):
+                        st.toast("Notification: " + outcome)
                 elif result.state == config.STATE_MILD_FATIGUE:
                     status.warning("Possible fatigue indicator detected.")
                 else:
