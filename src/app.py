@@ -14,6 +14,18 @@ def main():
     duration = st.sidebar.slider("Session duration (seconds)", 5, 60, 15)
     calibrate = st.sidebar.checkbox("Calibrate using first 30 valid open-eye samples")
     consent = st.sidebar.checkbox("Opt in to configured Telegram notifications")
+    location = None
+    if consent and st.sidebar.checkbox("Include manually entered location in alerts"):
+        st.sidebar.caption("Coordinates are shared with configured recipients; not live GPS.")
+        raw = st.sidebar.text_input("Latitude, longitude")
+        try:
+            lat, lon = map(float, raw.split(","))
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise ValueError()
+            location = (lat, lon)
+        except ValueError:
+            st.sidebar.warning("Enter valid coordinates before starting.")
+            return
     if "sender" not in st.session_state:
         st.session_state.sender = AlertSender()
     if not st.button("Start bounded webcam session"):
@@ -70,7 +82,7 @@ def main():
                     status.warning("Face unavailable — no current fatigue assessment.")
                 elif result.state == config.STATE_CRITICAL_DROWSY:
                     status.error("Critical fatigue indicator detected.")
-                    st.session_state.sender.submit(consent=consent)
+                    st.session_state.sender.submit(consent=consent, location=location)
                 elif result.state == config.STATE_MILD_FATIGUE:
                     status.warning("Possible fatigue indicator detected.")
                 else:
