@@ -5,6 +5,7 @@ from src import config
 from src.analytics import DrowsinessAnalytics
 from src.calibration import calibrated_threshold
 from src.alerts import AlertSender
+from src.temporal import TimeClosure
 
 def main():
     st.set_page_config(page_title="DriveGuard", layout="wide")
@@ -37,6 +38,7 @@ def main():
         st.error(f"Camera dependencies unavailable: {exc}")
         return
     analytics = DrowsinessAnalytics(ear_threshold=threshold)
+    temporal = TimeClosure()
     samples = []
     processed = 0
     started = time.monotonic()
@@ -72,12 +74,15 @@ def main():
                         calibrated = True
                     continue
                 result = analytics.update(ear, mar)
+                weighted, coverage = temporal.update(time.monotonic(), result.eyes_closed if result.face_detected else None)
                 preview.image(annotated, channels="BGR")
                 with metrics.container():
-                    a, b, c = st.columns(3)
+                    a, b, c, d = st.columns(4)
                     a.metric("EAR", "Unavailable" if ear is None else f"{ear:.3f}")
                     b.metric("MAR", "Unavailable" if mar is None else f"{mar:.3f}")
                     c.metric("Frame-based PERCLOS", f"{result.perclos:.1%}" if result.face_detected else "Unavailable")
+                    d.metric("Time-weighted closure", f"{weighted:.1%}" if weighted is not None and coverage >= 2 and result.face_detected else "Insufficient data")
+                    st.caption(f"Observed time in rolling window: {coverage:.1f} s")
                 if not result.face_detected:
                     status.warning("Face unavailable — no current fatigue assessment.")
                 elif result.state == config.STATE_CRITICAL_DROWSY:
