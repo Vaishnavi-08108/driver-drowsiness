@@ -2,6 +2,8 @@
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from urllib.request import Request, urlopen
 
 class AlertSender:
@@ -9,6 +11,28 @@ class AlertSender:
         self.cooldown = cooldown
         self.clock = clock
         self.last_attempt = float("-inf")
+        self._lock = Lock()
+        self._executor = ThreadPoolExecutor(max_workers=1)
+        self._pending = None
+
+    def submit(self, *, consent=False):
+        if not consent:
+            return 'disabled'
+        with self._lock:
+            if self._pending is not None and not self._pending.done():
+                return 'pending'
+            if self.clock() - self.last_attempt < self.cooldown:
+                return 'cooldown'
+            self._pending = self._executor.submit(self.send, consent=True)
+            return 'queued'
+
+    def poll(self):
+        with self._lock:
+            if self._pending is None or not self._pending.done():
+                return None
+            result = self._pending.result()
+            self._pending = None
+            return result
 
     def send(self, *, consent=False):
         if not consent:
