@@ -19,6 +19,7 @@ State machine:
 """
 
 from collections import deque
+from math import isfinite
 from dataclasses import dataclass
 from typing import Deque, Optional
 
@@ -80,7 +81,7 @@ class DrowsinessAnalytics:
             ear: eye aspect ratio, or None if no face was found.
             mar: mouth aspect ratio, or None if no face was found.
         """
-        if ear is None or mar is None:
+        if ear is None or mar is None or not isfinite(ear) or not isfinite(mar) or ear < 0 or mar < 0:
             return self._handle_missing_face()
 
         self._missing_frames = 0
