@@ -26,6 +26,9 @@ def main():
         return
     analytics = DrowsinessAnalytics(ear_threshold=threshold)
     samples = []
+    processed = 0
+    started = time.monotonic()
+    performance = st.empty()
     calibrated = not calibrate
     camera = cv2.VideoCapture(config.CAMERA_INDEX)
     preview = st.empty()
@@ -42,7 +45,11 @@ def main():
                 if not ok:
                     st.error("Camera frame unavailable; monitoring stopped.")
                     break
+                frame_started = time.monotonic()
                 annotated, ear, mar = detector.process_frame(frame)
+                latency = (time.monotonic() - frame_started) * 1000
+                processed += 1
+                performance.caption(f'Frames: {processed} | Session FPS: {processed / max(time.monotonic() - started, 0.001):.1f} | Latest extraction: {latency:.1f} ms')
                 if not calibrated:
                     preview.image(annotated, channels="BGR")
                     status.info("Calibration: keep eyes naturally open while stationary.")
