@@ -29,6 +29,9 @@ def main():
             return
     if "sender" not in st.session_state:
         st.session_state.sender = AlertSender()
+    previous_outcome = st.session_state.sender.poll()
+    if previous_outcome:
+        st.info("Previous notification: " + previous_outcome)
     if not st.button("Start bounded webcam session"):
         return
     try:
@@ -44,11 +47,12 @@ def main():
     started = time.monotonic()
     performance = st.empty()
     calibrated = not calibrate
-    camera = cv2.VideoCapture(config.CAMERA_INDEX)
+    camera = None
     preview = st.empty()
     metrics = st.empty()
     status = st.empty()
     try:
+        camera = cv2.VideoCapture(config.CAMERA_INDEX)
         if not camera.isOpened():
             st.error("Cannot open webcam. Check permissions and camera availability.")
             return
@@ -82,7 +86,7 @@ def main():
                     b.metric("MAR", "Unavailable" if mar is None else f"{mar:.3f}")
                     c.metric("Frame-based PERCLOS", f"{result.perclos:.1%}" if result.face_detected else "Unavailable")
                     d.metric("Time-weighted closure", f"{weighted:.1%}" if weighted is not None and coverage >= 2 and result.face_detected else "Insufficient data")
-                    st.caption(f"Observed time in rolling window: {coverage:.1f} s")
+                    st.caption(f"Observed time in rolling window: {coverage:.1f} s | Yawns: {result.yawn_count} | Active EAR threshold: {analytics.ear_threshold:.3f}")
                 if not result.face_detected:
                     status.warning("Face unavailable — no current fatigue assessment.")
                 elif result.state == config.STATE_CRITICAL_DROWSY:
@@ -99,7 +103,10 @@ def main():
     except Exception as exc:
         st.error(f"Monitoring interrupted: {exc}")
     finally:
-        camera.release()
+        if camera is not None:
+            camera.release()
+    if not calibrated:
+        st.warning("Calibration incomplete; no fatigue assessment was performed.")
     st.caption("Session ended. Camera released.")
 
 if __name__ == "__main__":
