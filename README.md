@@ -147,3 +147,9 @@ Run the new dependency-free tests with `python -m unittest discover -s tests -p 
 For optional Telegram alerts, configure DRIVEGUARD_TELEGRAM_TOKEN and DRIVEGUARD_TELEGRAM_CHAT_ID locally, then explicitly opt in through the dashboard. Never commit credentials. Notifications use a 120-second attempt cooldown and a five-second network timeout. Location sharing is not implemented.
 
 To evaluate labelled binary predictions, prepare a CSV with actual,predicted columns containing 0 or 1 and run `python -m src.evaluate predictions.csv`. This computes confusion counts, precision, recall, F1 and false-positive rate. No labelled dataset or measured accuracy is claimed.
+
+### Multiple emergency recipients
+
+Set DRIVEGUARD_TELEGRAM_CHAT_ID to a comma-separated list of up to five consenting recipient chat IDs. Duplicate IDs are removed. Delivery runs in a background worker; partial delivery is reported separately. The cooldown applies to notification attempts, not confirmed deliveries. Do not use this prototype as an emergency dispatch service.
+
+See [validation protocol](docs/VALIDATION.md) for acceptance and evaluation requirements.
