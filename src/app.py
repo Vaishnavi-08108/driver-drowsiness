@@ -9,6 +9,18 @@ from src.temporal import TimeClosure
 
 def main():
     st.set_page_config(page_title="DriveGuard", layout="wide")
+    st.markdown("""
+    <style>
+    .block-container {max-width: 1320px; padding-top: 2.5rem;}
+    [data-testid="stMetric"] {background: #ffffff; border: 1px solid #dce7e9; border-radius: 14px; padding: 16px; box-shadow: 0 3px 12px #173b4610;}
+    [data-testid="stMetricLabel"] {color: #496471;}
+    [data-testid="stSidebar"] {border-right: 1px solid #dce7e9;}
+    .dg-camera {min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(145deg,#152c38,#244c58); border-radius: 18px; color: #e0f2f1; text-align: center; padding: 24px;}
+    .dg-camera small {color: #b7d5da;}
+    .dg-kicker {font-size: .75rem; letter-spacing: .15em; font-weight: 700; color: #176b87;}
+    </style>
+    <div class="dg-kicker">DRIVER WELLNESS / MONITORING LAB</div>
+    """, unsafe_allow_html=True)
     st.title("DriveGuard")
     st.caption("Computer vision • Fatigue indicators • Experimental notifications")
     st.sidebar.header("Monitoring settings")
@@ -34,7 +46,26 @@ def main():
     previous_outcome = st.session_state.sender.poll()
     if previous_outcome:
         st.info("Previous notification: " + previous_outcome)
-    if not st.button("Start monitoring", type="primary"):
+    start = st.button("Start monitoring", type="primary")
+    video_col, telemetry_col = st.columns([3, 2])
+    with video_col:
+        st.subheader("Live camera")
+        preview = st.empty()
+    with telemetry_col:
+        st.subheader("Session telemetry")
+        status = st.empty()
+        metrics = st.empty()
+    performance = st.empty()
+    if not start:
+        preview.markdown('<div class="dg-camera"><strong>Camera offline</strong><small>Start a session to enable local video</small></div>', unsafe_allow_html=True)
+        status.info("Standby · No assessment")
+        with metrics.container():
+            a, b = st.columns(2)
+            c, d = st.columns(2)
+            a.metric("EAR", "—")
+            b.metric("MAR", "—")
+            c.metric("Frame-based PERCLOS", "—")
+            d.metric("Time-weighted closure", "—")
         st.subheader("Ready to monitor")
         st.write("Configure your session, sit in front of the local camera and start monitoring. No video is saved by this application.")
         return
@@ -49,17 +80,8 @@ def main():
     samples = []
     processed = 0
     started = time.monotonic()
-    performance = st.empty()
     calibrated = not calibrate
     camera = None
-    video_col, telemetry_col = st.columns([3, 2])
-    with video_col:
-        st.subheader("Live camera")
-        preview = st.empty()
-    with telemetry_col:
-        st.subheader("Session telemetry")
-        status = st.empty()
-        metrics = st.empty()
     try:
         camera = cv2.VideoCapture(config.CAMERA_INDEX)
         if not camera.isOpened():
