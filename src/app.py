@@ -63,13 +63,14 @@ def main():
                     status.warning("Face unavailable — no current fatigue assessment.")
                 elif result.state == config.STATE_CRITICAL_DROWSY:
                     status.error("Critical fatigue indicator detected.")
-                    outcome = st.session_state.sender.send(consent=consent)
-                    if outcome in ("sent", "failed", "not configured"):
-                        st.toast("Notification: " + outcome)
+                    st.session_state.sender.submit(consent=consent)
                 elif result.state == config.STATE_MILD_FATIGUE:
                     status.warning("Possible fatigue indicator detected.")
                 else:
                     status.info("No threshold reached; this does not establish alertness.")
+                outcome = st.session_state.sender.poll()
+                if outcome:
+                    st.toast("Notification: " + outcome)
                 time.sleep(0.03)
     except Exception as exc:
         st.error(f"Monitoring interrupted: {exc}")
