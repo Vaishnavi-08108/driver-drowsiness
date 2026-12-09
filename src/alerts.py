@@ -1,7 +1,7 @@
 """Opt-in Telegram notification transport for stationary experiments."""
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -49,13 +49,13 @@ class AlertSender:
         self.last_attempt = now
         if not token or not chats:
             return "not configured"
-        message = 'DriveGuard test notification (not an emergency).' if test else 'DriveGuard experimental fatigue indicator triggered. Please check in when safe.'
+        message = 'DriveGuard test notification (not an emergency).' if test else '🚨 DriveGuard Emergency SOS\nDriver continues to show signs of drowsiness even after alerts. Please check on the driver immediately and encourage them to stop safely.'
         if location is not None:
             lat, lon = location
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 return 'invalid location'
             message += f' Latest supplied location (verify freshness): https://maps.google.com/?q={lat},{lon}'
-        message += '\nTime: ' + datetime.now(timezone.utc).isoformat(timespec='seconds')
+        message += '\nTime: ' + datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime('%d %b %Y, %I:%M:%S %p IST')
         sent = 0
         photos = 0
         errors = []
