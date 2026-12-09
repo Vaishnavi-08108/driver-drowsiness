@@ -57,6 +57,9 @@ def wellness_page(page):
         faqs = {
             "How much sleep do I need?": "Most adults need at least 7 hours of sleep regularly. Sleep needs vary; avoid driving if you feel sleepy.",
             "What should I do if I feel sleepy while driving?": "Pull over somewhere safe and rest. Do not rely on alarms, caffeine or this prototype to keep you awake.",
+            "Can I drive after drinking alcohol?": "Do not drive after drinking alcohol. Feeling sober or waiting an hour does not establish that you are safe to drive. Arrange a sober driver, taxi or public transport.",
+            "Can coffee replace sleep?": "No. Caffeine may temporarily increase alertness but cannot replace sleep. If sleepy, do not drive.",
+            "Can medication affect driving?": "Some medicines cause drowsiness or impair reaction time. Check the label and ask a pharmacist or doctor; do not drive if impaired.",
             "What is EAR?": "Eye Aspect Ratio measures eye openness using facial landmark distances. Lower values indicate possible eye closure.",
             "What is MAR?": "Mouth Aspect Ratio measures mouth opening relative to width. Sustained high values may indicate yawning.",
             "What is PERCLOS?": "PERCLOS estimates the proportion of valid observations with closed eyes over a rolling window.",
@@ -70,16 +73,21 @@ def wellness_page(page):
                 return faqs[question]
             words = set(re.findall(r"[a-z]+", question.lower()))
             for terms, key in [
+                ({"alcohol","drunk","beer","wine","whisky","whiskey","vodka","drinking","liquor","intoxicated"}, "Can I drive after drinking alcohol?"),
+                ({"medicine","medication","medications","sedative","tablets","antihistamine"}, "Can medication affect driving?"),
+                ({"coffee","caffeine","energy"}, "Can coffee replace sleep?"),
                 ({"sos","telegram","emergency","snapshot","location"}, "How does emergency SOS work?"),
                 ({"perclos"}, "What is PERCLOS?"),
                 ({"ear","eyes","blink"}, "What is EAR?"),
                 ({"mar","yawn","yawning"}, "What is MAR?"),
-                ({"sleepy","drowsy","tired","fatigue","driving"}, "What should I do if I feel sleepy while driving?"),
+                ({"sleepy","drowsy","tired","fatigue"}, "What should I do if I feel sleepy while driving?"),
                 ({"sleep","hours","rest"}, "How much sleep do I need?"),
                 ({"accuracy","safe","guarantee","limitations"}, "Can DriveGuard guarantee safe driving?")
             ]:
                 if words & terms:
                     return faqs[key]
+            if words & {"drive", "driving", "trip"}:
+                return "I cannot determine whether you are fit to drive. If you are sleepy, impaired or unsure, do not drive; arrange alternative transport."
             return "I don't have a reliable answer to that question. Try asking about sleep, fatigue, EAR, MAR, PERCLOS or emergency SOS."
         left, right = st.columns([1, 2], gap="large")
         selected = None
