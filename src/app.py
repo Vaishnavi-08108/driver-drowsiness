@@ -285,6 +285,30 @@ def main():
     previous_outcome = st.session_state.sender.poll()
     if previous_outcome:
         st.info("Previous notification: " + previous_outcome)
+    if consent and st.button("Test SOS delivery (stationary demo)"):
+        if not saved_token or not saved_chats:
+            st.error("Save a bot token and at least one emergency contact first.")
+        else:
+            snapshot = None
+            if share_photo:
+                import cv2
+                cam = cv2.VideoCapture(config.CAMERA_INDEX)
+                try:
+                    ok, image = cam.read()
+                    if ok:
+                        encoded, jpeg = cv2.imencode(".jpg", image)
+                        if encoded:
+                            snapshot = jpeg.tobytes()
+                finally:
+                    cam.release()
+                if snapshot is None:
+                    st.warning("Camera snapshot unavailable; testing text delivery.")
+            with st.spinner("Sending test SOS..."):
+                test_sender = AlertSender(token=saved_token, chats=saved_chats)
+                outcome = test_sender.send(consent=True, test=True, location=location, snapshot=snapshot)
+            delivery_status.info("Test SOS delivery: " + outcome)
+    if consent and (not saved_token or not saved_chats):
+        st.error("SOS not configured: save a bot token and emergency contact.")
     start = st.button("Start monitoring", type="primary")
     stop = st.button("Stop monitoring")
     if stop:
@@ -375,7 +399,7 @@ def main():
                     st.caption(f"Observed time in rolling window: {coverage:.1f} s | Yawns: {result.yawn_count} | Active EAR threshold: {analytics.ear_threshold:.3f}")
                 now = time.monotonic()
                 if previous_time is not None and now - previous_time > 2.0:
-                    closed_since = yawn_since = None
+                    closed_since = yawn_since = critical_since = None
                 previous_time = now
                 closed_since = (closed_since if closed_since is not None else now) if result.face_detected and result.eyes_closed else None
                 yawn_since = (yawn_since if yawn_since is not None else now) if result.face_detected and result.yawning else None
@@ -395,7 +419,7 @@ def main():
                         critical_since = now
                     remaining = max(0, sos_delay - (now - critical_since))
                     if consent and not sos_queued:
-                        sos_status.warning(f"Emergency SOS in {remaining:.0f} seconds if critical state persists.")
+                        sos_status.warning(f"Emergency SOS in {remaining:.1f} seconds if critical state persists.")
                     snapshot = None
                     if consent and share_photo and remaining == 0 and not sos_queued:
                         encoded_ok, jpeg = cv2.imencode(".jpg", frame)
