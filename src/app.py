@@ -239,6 +239,7 @@ def main():
     duration = st.sidebar.slider("Session duration (seconds)", 5, 60, 60, disabled=continuous)
     audio = st.sidebar.checkbox("Audible warnings", value=True)
     mild_seconds = st.sidebar.slider("Mild eye closure (seconds)", 0.5, 2.0, 0.8, 0.1)
+    sos_delay = st.sidebar.slider("Emergency SOS delay (seconds)", 5, 30, 15)
     critical_seconds = st.sidebar.slider("Critical eye closure (seconds)", 2.0, 5.0, 2.0, 0.1)
     st.sidebar.caption("Green: ALERT · Amber: MILD FATIGUE · Red: CRITICAL DROWSINESS")
     calibrate = st.sidebar.checkbox("Calibrate using first 30 valid open-eye samples")
@@ -309,6 +310,7 @@ def main():
     critical_since = None
     sos_queued = False
     sos_status = st.empty()
+    sos_status.info(f"SOS standby · {sos_delay} seconds of sustained critical fatigue required.")
     last_render = 0.0
     alarm = st.empty()
     camera = None
@@ -352,7 +354,7 @@ def main():
                     d.metric("Time-weighted closure", f"{weighted:.1%}" if weighted is not None and coverage >= 2 and result.face_detected else "Insufficient data")
                     st.caption(f"Observed time in rolling window: {coverage:.1f} s | Yawns: {result.yawn_count} | Active EAR threshold: {analytics.ear_threshold:.3f}")
                 now = time.monotonic()
-                if previous_time is not None and now - previous_time > 0.5:
+                if previous_time is not None and now - previous_time > 2.0:
                     closed_since = yawn_since = None
                 previous_time = now
                 closed_since = (closed_since if closed_since is not None else now) if result.face_detected and result.eyes_closed else None
@@ -371,7 +373,7 @@ def main():
                     status.error("CRITICAL DROWSINESS — Critical fatigue indicator detected.")
                     if critical_since is None:
                         critical_since = now
-                    remaining = max(0, 15 - (now - critical_since))
+                    remaining = max(0, sos_delay - (now - critical_since))
                     if consent and not sos_queued:
                         sos_status.warning(f"Emergency SOS in {remaining:.0f} seconds if critical state persists.")
                     snapshot = None
@@ -395,7 +397,7 @@ def main():
                 if state != config.STATE_CRITICAL_DROWSY:
                     critical_since = None
                     sos_queued = False
-                    sos_status.empty()
+                    sos_status.info(f"SOS standby · {sos_delay} seconds of sustained critical fatigue required.")
                 if state != previous_state:
                     alarm.empty()
                     if audio and state in (config.STATE_MILD_FATIGUE, config.STATE_CRITICAL_DROWSY):
