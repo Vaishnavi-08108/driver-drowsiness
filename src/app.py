@@ -42,6 +42,10 @@ def wellness_page(page):
             st.text_input(f"Emergency contact {i+1} name", key=f"contact_name_{i}")
             st.text_input(f"Contact {i+1} Telegram chat ID", key=f"contact_chat_{i}")
         st.caption("Contact settings stay in this browser session; no credentials are written to disk.")
+        if st.button("Save emergency settings"):
+            st.session_state.saved_bot_token = st.session_state.get("bot_token", "")
+            st.session_state.saved_chats = session_chats()
+            st.success("Emergency settings saved for this session.")
         consent = st.checkbox("I consent to sending a test message to these recipients")
         if st.button("Send test notification", disabled=not consent):
             sender = AlertSender(token=st.session_state.bot_token or None, chats=session_chats())
@@ -108,10 +112,13 @@ def main():
         except ValueError:
             st.sidebar.warning("Enter valid coordinates before starting.")
             return
-    settings = (st.session_state.get("bot_token"), tuple(session_chats()))
+    share_photo = st.sidebar.checkbox("Include driver snapshot in SOS", disabled=not consent)
+    saved_token = st.session_state.get("saved_bot_token") or st.session_state.get("bot_token")
+    saved_chats = st.session_state.get("saved_chats") or session_chats()
+    settings = (saved_token, tuple(saved_chats))
     if "sender" not in st.session_state or st.session_state.get("sender_settings") != settings:
         st.session_state.sender_settings = settings
-        st.session_state.sender = AlertSender(token=st.session_state.get("bot_token") or None, chats=session_chats() or None)
+        st.session_state.sender = AlertSender(token=saved_token or None, chats=saved_chats or None)
     previous_outcome = st.session_state.sender.poll()
     if previous_outcome:
         st.info("Previous notification: " + previous_outcome)
@@ -139,7 +146,7 @@ def main():
             c.metric("Frame-based PERCLOS", "—")
             d.metric("Time-weighted closure", "—")
         st.subheader("Ready to monitor")
-        st.write("Configure your session, sit in front of the local camera and start monitoring. No video is saved by this application.")
+        st.write("Configure your session, sit in front of the local camera and start monitoring. No video is saved locally; opted-in SOS snapshots may be sent to Telegram.")
         return
     try:
         import cv2
@@ -217,7 +224,12 @@ def main():
                     status.warning("Face unavailable — no current fatigue assessment.")
                 elif state == config.STATE_CRITICAL_DROWSY:
                     status.error("CRITICAL DROWSINESS — Critical fatigue indicator detected.")
-                    st.session_state.sender.submit(consent=consent, location=location)
+                    snapshot = None
+                    if consent and share_photo:
+                        encoded_ok, jpeg = cv2.imencode(".jpg", frame)
+                        if encoded_ok:
+                            snapshot = jpeg.tobytes()
+                    st.session_state.sender.submit(consent=consent, location=location, snapshot=snapshot)
                 elif state == config.STATE_MILD_FATIGUE:
                     status.warning("MILD FATIGUE — Possible fatigue indicator detected.")
                 else:
