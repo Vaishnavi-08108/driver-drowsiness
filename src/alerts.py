@@ -7,7 +7,9 @@ from threading import Lock
 from urllib.request import Request, urlopen
 
 class AlertSender:
-    def __init__(self, cooldown=120, clock=time.monotonic):
+    def __init__(self, cooldown=120, clock=time.monotonic, token=None, chats=None):
+        self.token = token
+        self.chats = chats
         self.cooldown = cooldown
         self.clock = clock
         self.last_attempt = float("-inf")
@@ -34,18 +36,18 @@ class AlertSender:
             self._pending = None
             return result
 
-    def send(self, *, consent=False, location=None):
+    def send(self, *, consent=False, location=None, test=False):
         if not consent:
             return "disabled"
-        token = os.environ.get("DRIVEGUARD_TELEGRAM_TOKEN")
-        chats = list(dict.fromkeys(x.strip() for x in os.environ.get('DRIVEGUARD_TELEGRAM_CHAT_ID', '').split(',') if x.strip()))[:5]
+        token = self.token or os.environ.get("DRIVEGUARD_TELEGRAM_TOKEN")
+        chats = list(dict.fromkeys(x.strip() for x in (self.chats if self.chats is not None else os.environ.get('DRIVEGUARD_TELEGRAM_CHAT_ID', '').split(',')) if x.strip()))[:5]
         now = self.clock()
         if now - self.last_attempt < self.cooldown:
             return "cooldown"
         self.last_attempt = now
         if not token or not chats:
             return "not configured"
-        message = 'DriveGuard experimental fatigue indicator triggered. Please check in when safe.'
+        message = 'DriveGuard test notification (not an emergency).' if test else 'DriveGuard experimental fatigue indicator triggered. Please check in when safe.'
         if location is not None:
             lat, lon = location
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
