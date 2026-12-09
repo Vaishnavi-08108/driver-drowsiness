@@ -273,6 +273,9 @@ def main():
     yawn_since = None
     previous_time = None
     previous_state = None
+    critical_since = None
+    sos_queued = False
+    sos_status = st.empty()
     last_render = 0.0
     alarm = st.empty()
     camera = None
@@ -333,16 +336,33 @@ def main():
                     status.warning("Face unavailable — no current fatigue assessment.")
                 elif state == config.STATE_CRITICAL_DROWSY:
                     status.error("CRITICAL DROWSINESS — Critical fatigue indicator detected.")
+                    if critical_since is None:
+                        critical_since = now
+                    remaining = max(0, 15 - (now - critical_since))
+                    if consent and not sos_queued:
+                        sos_status.warning(f"Emergency SOS in {remaining:.0f} seconds if critical state persists.")
                     snapshot = None
-                    if consent and share_photo:
+                    if consent and share_photo and remaining == 0 and not sos_queued:
                         encoded_ok, jpeg = cv2.imencode(".jpg", frame)
                         if encoded_ok:
                             snapshot = jpeg.tobytes()
-                    st.session_state.sender.submit(consent=consent, location=location, snapshot=snapshot)
+                    if consent and remaining == 0 and not sos_queued:
+                        queued = st.session_state.sender.submit(consent=True, location=location, snapshot=snapshot)
+                        if queued == "queued":
+                            sos_queued = True
+                            sos_status.info("Emergency SOS queued for delivery.")
+                        else:
+                            sos_status.warning("SOS: " + queued)
+                    elif not consent:
+                        sos_status.caption("Emergency notifications disabled.")
                 elif state == config.STATE_MILD_FATIGUE:
                     status.warning("MILD FATIGUE — Possible fatigue indicator detected.")
                 else:
                     status.success("ALERT — No threshold reached; this does not establish alertness.")
+                if state != config.STATE_CRITICAL_DROWSY:
+                    critical_since = None
+                    sos_queued = False
+                    sos_status.empty()
                 if state != previous_state:
                     alarm.empty()
                     if audio and state in (config.STATE_MILD_FATIGUE, config.STATE_CRITICAL_DROWSY):
@@ -359,6 +379,7 @@ def main():
                 outcome = st.session_state.sender.poll()
                 if outcome:
                     st.toast("Notification: " + outcome)
+                    sos_status.info("SOS delivery: " + outcome)
                 time.sleep(0.03)
     except Exception as exc:
         st.error(f"Monitoring interrupted: {exc}")
