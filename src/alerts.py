@@ -57,6 +57,8 @@ class AlertSender:
             message += f' Latest supplied location (verify freshness): https://maps.google.com/?q={lat},{lon}'
         message += '\nTime: ' + datetime.now(timezone.utc).isoformat(timespec='seconds')
         sent = 0
+        photos = 0
+        errors = []
         for chat in chats:
             payload = json.dumps({"chat_id": chat, "text": message}).encode()
             try:
@@ -70,7 +72,20 @@ class AlertSender:
                     parts.append(f"--{boundary}--\r\n".encode())
                     req = Request("https://api.telegram.org/bot" + token + "/sendPhoto", data=b"".join(parts), headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
                 with urlopen(req, timeout=10) as response:
-                    sent += bool(json.load(response).get("ok"))
-            except Exception:
-                continue
-        return "sent" if sent == len(chats) else "partial delivery" if sent else "failed"
+                    ok = bool(json.load(response).get("ok"))
+                    sent += ok
+                    photos += bool(ok and snapshot)
+                    if not ok:
+                        errors.append("Telegram rejected request")
+            except Exception as exc:
+                errors.append("HTTP " + str(exc.code) if hasattr(exc, "code") else type(exc).__name__)
+                if snapshot:
+                    try:
+                        fallback = Request("https://api.telegram.org/bot" + token + "/sendMessage", data=payload, headers={"Content-Type": "application/json"})
+                        with urlopen(fallback, timeout=10) as response:
+                            sent += bool(json.load(response).get("ok"))
+                    except Exception as fallback_exc:
+                        errors.append("HTTP " + str(fallback_exc.code) if hasattr(fallback_exc, "code") else type(fallback_exc).__name__)
+        if sent == len(chats) and (not snapshot or photos == sent):
+            return "sent"
+        return f"{sent}/{len(chats)} delivered; {photos} photos; " + ", ".join(dict.fromkeys(errors))
