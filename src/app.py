@@ -7,6 +7,33 @@ from src.calibration import calibrated_threshold
 from src.alerts import AlertSender
 from src.temporal import TimeClosure
 
+def load_local_settings():
+    if st.session_state.get("_local_loaded"):
+        return
+    st.session_state._local_loaded = True
+    try:
+        import json
+        import keyring
+        raw = keyring.get_password("DriveGuard-local", "settings")
+        if raw:
+            data = json.loads(raw)
+            for key in ("saved_bot_token", "saved_chats", "emergency_contacts", "saved_groq_key"):
+                if key in data:
+                    st.session_state[key] = data[key]
+    except Exception:
+        st.warning("Local credential storage unavailable. Settings will remain session-only.")
+
+def save_local_settings():
+    try:
+        import json
+        import keyring
+        data = {key: st.session_state.get(key) for key in ("saved_bot_token", "saved_chats", "emergency_contacts", "saved_groq_key") if key in st.session_state}
+        keyring.set_password("DriveGuard-local", "settings", json.dumps(data))
+        return True
+    except Exception:
+        st.warning("Could not save to system credential storage. Settings remain session-only.")
+        return False
+
 def wellness_page(page):
     import os
     from datetime import date, timedelta
@@ -41,7 +68,8 @@ def wellness_page(page):
             token = st.text_input("Bot token", type="password", value=st.session_state.get("saved_bot_token", ""))
             if st.form_submit_button("Save bot token"):
                 st.session_state.saved_bot_token = token.strip()
-                st.success("Bot token saved for this session.")
+                if save_local_settings():
+                    st.success("Bot token saved to system credential storage.")
         if "emergency_contacts" not in st.session_state:
             st.session_state.emergency_contacts = [{"name": "Contact "+str(i+1), "chat": chat} for i, chat in enumerate(st.session_state.get("saved_chats", []))]
         contacts = st.session_state.emergency_contacts
@@ -53,6 +81,7 @@ def wellness_page(page):
             if right.button("Remove", key=f"remove_contact_{i}"):
                 contacts.pop(i)
                 st.session_state.saved_chats = [c["chat"] for c in contacts]
+                save_local_settings()
                 st.rerun()
         if len(contacts) < 5:
             with st.form("add_emergency_contact", clear_on_submit=True):
@@ -66,8 +95,9 @@ def wellness_page(page):
                     else:
                         contacts.append({"name": name.strip(), "chat": chat.strip()})
                         st.session_state.saved_chats = [c["chat"] for c in contacts]
+                        save_local_settings()
                         st.rerun()
-        st.caption("Settings are saved in this session, not on disk.")
+        st.caption("Settings are saved in the system credential store when available.")
         consent = st.checkbox("I consent to sending a test message to these recipients")
         if st.button("Send test notification", disabled=not consent):
             sender = AlertSender(token=st.session_state.get("saved_bot_token") or None, chats=st.session_state.get("saved_chats") or None)
@@ -90,7 +120,11 @@ def wellness_page(page):
         }
         if "assistant_history" not in st.session_state:
             st.session_state.assistant_history = []
-        api_key = st.text_input("Groq API key (optional if set in environment)", type="password", key="assistant_groq_key") or os.environ.get("GROQ_API_KEY", "")
+        api_key = st.text_input("Groq API key (optional if set in environment)", type="password", key="assistant_groq_key", value=st.session_state.get("saved_groq_key", "")) or os.environ.get("GROQ_API_KEY", "")
+        if st.button("Save Groq key locally"):
+            st.session_state.saved_groq_key = api_key
+            if save_local_settings():
+                st.success("Groq key saved.")
         def fallback_answer(question):
             if question in faqs:
                 return faqs[question]
@@ -179,6 +213,7 @@ def session_chats():
 
 def main():
     st.set_page_config(page_title="DriveGuard", layout="wide", initial_sidebar_state="expanded")
+    load_local_settings()
     st.markdown("""
     <style>
     .block-container {max-width: 1320px; padding-top: 2.5rem;}
