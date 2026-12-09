@@ -209,18 +209,16 @@ def main():
     calibrate = st.sidebar.checkbox("Calibrate using first 30 valid open-eye samples")
     consent = st.sidebar.checkbox("Opt in to configured Telegram notifications")
     location = None
-    share_location = st.sidebar.checkbox("Include manually entered location in alerts", disabled=not consent)
+    fix = None
+    share_location = st.sidebar.checkbox("Include device location in SOS", disabled=not consent)
     if consent and share_location:
-        st.sidebar.caption("Coordinates are shared with configured recipients; not live GPS.")
-        raw = st.sidebar.text_input("Latitude, longitude")
-        try:
-            lat, lon = map(float, raw.split(","))
-            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                raise ValueError()
-            location = (lat, lon)
-        except ValueError:
-            st.sidebar.warning("Enter valid coordinates before starting.")
-            return
+        from src.location import device_location
+        fix = device_location()
+        if fix:
+            location = (fix["lat"], fix["lon"])
+            st.sidebar.success(f'Location captured · accuracy ±{fix["accuracy"]:.0f} m')
+        else:
+            st.sidebar.warning("Location unavailable. Allow browser location access before starting; SOS can still send without location.")
     share_photo = st.sidebar.checkbox("Include driver snapshot in SOS", disabled=not consent)
     saved_token = st.session_state.get("saved_bot_token") or st.session_state.get("bot_token")
     saved_chats = st.session_state.get("saved_chats") or session_chats()
@@ -347,7 +345,7 @@ def main():
                         if encoded_ok:
                             snapshot = jpeg.tobytes()
                     if consent and remaining == 0 and not sos_queued:
-                        queued = st.session_state.sender.submit(consent=True, location=location, snapshot=snapshot)
+                        queued = st.session_state.sender.submit(consent=True, location=location if fix and time.time() - fix["timestamp"] <= 120 else None, snapshot=snapshot)
                         if queued == "queued":
                             sos_queued = True
                             sos_status.info("Emergency SOS queued for delivery.")
