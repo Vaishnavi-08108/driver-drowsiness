@@ -52,7 +52,7 @@ def wellness_page(page):
             st.info("Test result: " + sender.send(consent=True, test=True))
     else:
         st.header("DriveGuard Assistant")
-        st.caption("Built-in educational FAQ assistant, not a generative AI or medical diagnosis.")
+        st.caption("Generative AI assistant powered by Groq when configured. Educational guidance, not a medical diagnosis or driving clearance.")
         import re
         faqs = {
             "How much sleep do I need?": "Most adults need at least 7 hours of sleep regularly. Sleep needs vary; avoid driving if you feel sleepy.",
@@ -68,7 +68,8 @@ def wellness_page(page):
         }
         if "assistant_history" not in st.session_state:
             st.session_state.assistant_history = []
-        def answer(question):
+        api_key = st.text_input("Groq API key (optional if set in environment)", type="password", key="assistant_groq_key") or os.environ.get("GROQ_API_KEY", "")
+        def fallback_answer(question):
             if question in faqs:
                 return faqs[question]
             words = set(re.findall(r"[a-z]+", question.lower()))
@@ -89,6 +90,39 @@ def wellness_page(page):
             if words & {"drive", "driving", "trip"}:
                 return "I cannot determine whether you are fit to drive. If you are sleepy, impaired or unsure, do not drive; arrange alternative transport."
             return "I don't have a reliable answer to that question. Try asking about sleep, fatigue, EAR, MAR, PERCLOS or emergency SOS."
+        def answer(question):
+            import json
+            from urllib.request import Request, urlopen
+            words = set(re.findall(r"[a-z]+", question.lower()))
+            if words & {"alcohol","drunk","beer","wine","whisky","whiskey","vodka","liquor","intoxicated"}:
+                return faqs["Can I drive after drinking alcohol?"]
+            if not api_key:
+                return fallback_answer(question) + "\n\n(Offline FAQ mode: configure a Groq API key for generative answers.)"
+            system = (
+                "You are DriveGuard's educational driver wellness assistant. Answer clearly and concisely. "
+                "Never certify fitness to drive, estimate safe alcohol waiting times, or encourage impaired or sleepy driving. "
+                "Recommend safe alternative transport or pulling over safely when appropriate. "
+                "For urgent symptoms recommend local emergency help. Do not diagnose or invent project capabilities. "
+                "DriveGuard is a stationary experimental prototype using OpenCV, MediaPipe facial landmarks, EAR, MAR, "
+                "frame-based PERCLOS and time-weighted eye closure, threshold-based fatigue states, optional Telegram "
+                "SOS with consented snapshots and manually entered coordinates, and a self-reported sleep diary. "
+                "Automatic GPS and scientifically validated accuracy are not established. "
+                "Do not request secrets, contact IDs or identifying information."
+            )
+            messages = [{"role":"system","content":system}]
+            for old_q, old_a in st.session_state.assistant_history[-6:]:
+                messages.extend([{"role":"user","content":old_q[:2000]}, {"role":"assistant","content":old_a[:3000]}])
+            messages.append({"role":"user","content":question[:2000]})
+            payload = json.dumps({"model":os.environ.get("DRIVEGUARD_GROQ_MODEL","llama-3.3-70b-versatile"),"messages":messages,"temperature":0.3,"max_tokens":400}).encode()
+            try:
+                req = Request("https://api.groq.com/openai/v1/chat/completions", data=payload, headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"})
+                with urlopen(req, timeout=20) as response:
+                    reply = json.load(response)["choices"][0]["message"]["content"]
+                return reply.strip() if reply else fallback_answer(question)
+            except Exception:
+                return fallback_answer(question) + "\n\n(Groq unavailable; showing offline FAQ response. Check your key, model and connection.)"
+        st.caption("Questions and recent chat history are sent to Groq when AI is enabled. Do not enter personal or sensitive information.")
+        st.caption("Mode: Generative AI configured" if api_key else "Mode: Offline FAQ — add a Groq key to enable AI")
         left, right = st.columns([1, 2], gap="large")
         selected = None
         with left:
@@ -106,7 +140,9 @@ def wellness_page(page):
                 submitted = st.form_submit_button("Ask")
             question = typed.strip() if submitted else selected
             if question:
-                st.session_state.assistant_history.append((question, answer(question)))
+                with st.spinner("Preparing answer..."):
+                    reply = answer(question)
+                st.session_state.assistant_history.append((question, reply))
                 st.session_state.assistant_history = st.session_state.assistant_history[-30:]
             if not st.session_state.assistant_history:
                 st.info("Choose a popular question or type your own to get started.")
