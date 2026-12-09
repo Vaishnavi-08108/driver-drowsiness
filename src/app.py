@@ -37,18 +37,40 @@ def wellness_page(page):
     elif page == "Emergency & Alerts":
         st.header("Emergency & Alerts")
         st.caption("Telegram recipients must first start your bot. Phone numbers alone cannot receive bot messages.")
-        st.text_input("Bot token", type="password", key="bot_token")
-        for i in range(5):
-            st.text_input(f"Emergency contact {i+1} name", key=f"contact_name_{i}")
-            st.text_input(f"Contact {i+1} Telegram chat ID", key=f"contact_chat_{i}")
-        st.caption("Contact settings stay in this browser session; no credentials are written to disk.")
-        if st.button("Save emergency settings"):
-            st.session_state.saved_bot_token = st.session_state.get("bot_token", "")
-            st.session_state.saved_chats = session_chats()
-            st.success("Emergency settings saved for this session.")
+        with st.form("telegram_credentials"):
+            token = st.text_input("Bot token", type="password", value=st.session_state.get("saved_bot_token", ""))
+            if st.form_submit_button("Save bot token"):
+                st.session_state.saved_bot_token = token.strip()
+                st.success("Bot token saved for this session.")
+        if "emergency_contacts" not in st.session_state:
+            st.session_state.emergency_contacts = [{"name": "Contact "+str(i+1), "chat": chat} for i, chat in enumerate(st.session_state.get("saved_chats", []))]
+        contacts = st.session_state.emergency_contacts
+        st.subheader("Emergency contacts")
+        st.caption(f"{len(contacts)}/5 contacts configured")
+        for i, contact in enumerate(contacts):
+            left, right = st.columns([4, 1])
+            left.write(contact["name"] + " · Chat ID ending " + contact["chat"][-4:])
+            if right.button("Remove", key=f"remove_contact_{i}"):
+                contacts.pop(i)
+                st.session_state.saved_chats = [c["chat"] for c in contacts]
+                st.rerun()
+        if len(contacts) < 5:
+            with st.form("add_emergency_contact", clear_on_submit=True):
+                name = st.text_input("Contact name")
+                chat = st.text_input("Telegram chat ID")
+                if st.form_submit_button("Add contact"):
+                    if not name.strip() or not chat.strip().lstrip("-").isdigit():
+                        st.error("Enter a name and a numeric Telegram chat ID.")
+                    elif any(c["chat"] == chat.strip() for c in contacts):
+                        st.warning("This chat ID is already added.")
+                    else:
+                        contacts.append({"name": name.strip(), "chat": chat.strip()})
+                        st.session_state.saved_chats = [c["chat"] for c in contacts]
+                        st.rerun()
+        st.caption("Settings are saved in this session, not on disk.")
         consent = st.checkbox("I consent to sending a test message to these recipients")
         if st.button("Send test notification", disabled=not consent):
-            sender = AlertSender(token=st.session_state.bot_token or None, chats=session_chats())
+            sender = AlertSender(token=st.session_state.get("saved_bot_token") or None, chats=st.session_state.get("saved_chats") or None)
             st.info("Test result: " + sender.send(consent=True, test=True))
     else:
         st.header("DriveGuard Assistant")
