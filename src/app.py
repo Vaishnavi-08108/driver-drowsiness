@@ -239,7 +239,7 @@ def main():
     duration = st.sidebar.slider("Session duration (seconds)", 5, 60, 60, disabled=continuous)
     audio = st.sidebar.checkbox("Audible warnings", value=True)
     mild_seconds = st.sidebar.slider("Mild eye closure (seconds)", 0.5, 2.0, 0.8, 0.1)
-    sos_delay = st.sidebar.slider("Emergency SOS delay (seconds)", 5, 30, 15)
+    sos_delay = st.sidebar.slider("Emergency SOS delay (seconds)", 5, 30, 5)
     critical_seconds = st.sidebar.slider("Critical eye closure (seconds)", 2.0, 5.0, 2.0, 0.1)
     st.sidebar.caption("Green: ALERT · Amber: MILD FATIGUE · Red: CRITICAL DROWSINESS")
     calibrate = st.sidebar.checkbox("Calibrate using first 30 valid open-eye samples")
@@ -258,10 +258,12 @@ def main():
     share_photo = st.sidebar.checkbox("Include driver snapshot in SOS", disabled=not consent)
     saved_token = st.session_state.get("saved_bot_token") or st.session_state.get("bot_token")
     saved_chats = st.session_state.get("saved_chats") or session_chats()
+    st.sidebar.caption(f"Telegram: {len(saved_chats)} saved contacts · token {'configured' if saved_token else 'not configured'}")
     settings = (saved_token, tuple(saved_chats))
     if "sender" not in st.session_state or st.session_state.get("sender_settings") != settings:
         st.session_state.sender_settings = settings
         st.session_state.sender = AlertSender(token=saved_token or None, chats=saved_chats or None)
+    delivery_status = st.empty()
     previous_outcome = st.session_state.sender.poll()
     if previous_outcome:
         st.info("Previous notification: " + previous_outcome)
@@ -414,7 +416,7 @@ def main():
                 outcome = st.session_state.sender.poll()
                 if outcome:
                     st.toast("Notification: " + outcome)
-                    sos_status.info("SOS delivery: " + outcome)
+                    delivery_status.info("SOS delivery: " + outcome)
                 time.sleep(0.03)
     except Exception as exc:
         st.error(f"Monitoring interrupted: {exc}")
