@@ -53,17 +53,60 @@ def wellness_page(page):
     else:
         st.header("DriveGuard Assistant")
         st.caption("Built-in educational FAQ assistant, not a generative AI or medical diagnosis.")
-        question = st.text_input("Ask about sleep, fatigue or DriveGuard")
-        if question:
-            q = question.lower()
-            if any(w in q for w in ("hour","sleep","rest")):
-                st.write("Most adults need at least 7 hours of sleep regularly. If you feel sleepy, avoid driving even if you slept enough.")
-            elif any(w in q for w in ("ear","perclos","mar")):
-                st.write("EAR estimates eye openness, MAR estimates mouth opening, and PERCLOS estimates the fraction of observed time or frames with closed eyes.")
-            elif any(w in q for w in ("tired","fatigue","drows","drive","alert")):
-                st.write("If you become sleepy while driving, pull over somewhere safe and rest. Do not rely on this prototype to keep you awake.")
-            else:
-                st.write("I can answer basic questions about sleep duration, fatigue, EAR, MAR and PERCLOS.")
+        import re
+        faqs = {
+            "How much sleep do I need?": "Most adults need at least 7 hours of sleep regularly. Sleep needs vary; avoid driving if you feel sleepy.",
+            "What should I do if I feel sleepy while driving?": "Pull over somewhere safe and rest. Do not rely on alarms, caffeine or this prototype to keep you awake.",
+            "What is EAR?": "Eye Aspect Ratio measures eye openness using facial landmark distances. Lower values indicate possible eye closure.",
+            "What is MAR?": "Mouth Aspect Ratio measures mouth opening relative to width. Sustained high values may indicate yawning.",
+            "What is PERCLOS?": "PERCLOS estimates the proportion of valid observations with closed eyes over a rolling window.",
+            "How does emergency SOS work?": "With consent and configured Telegram contacts, critical fatigue indicators can trigger a notification with an optional snapshot and manually supplied location.",
+            "Can DriveGuard guarantee safe driving?": "No. Lighting, camera quality, calibration and network failures can affect this experimental prototype."
+        }
+        if "assistant_history" not in st.session_state:
+            st.session_state.assistant_history = []
+        def answer(question):
+            if question in faqs:
+                return faqs[question]
+            words = set(re.findall(r"[a-z]+", question.lower()))
+            for terms, key in [
+                ({"sos","telegram","emergency","snapshot","location"}, "How does emergency SOS work?"),
+                ({"perclos"}, "What is PERCLOS?"),
+                ({"ear","eyes","blink"}, "What is EAR?"),
+                ({"mar","yawn","yawning"}, "What is MAR?"),
+                ({"sleepy","drowsy","tired","fatigue","driving"}, "What should I do if I feel sleepy while driving?"),
+                ({"sleep","hours","rest"}, "How much sleep do I need?"),
+                ({"accuracy","safe","guarantee","limitations"}, "Can DriveGuard guarantee safe driving?")
+            ]:
+                if words & terms:
+                    return faqs[key]
+            return "I don't have a reliable answer to that question. Try asking about sleep, fatigue, EAR, MAR, PERCLOS or emergency SOS."
+        left, right = st.columns([1, 2], gap="large")
+        selected = None
+        with left:
+            st.subheader("Popular questions")
+            st.caption("Select a question to start.")
+            for i, question in enumerate(faqs):
+                if st.button(question, key=f"faq_{i}", use_container_width=True):
+                    selected = question
+        with right:
+            st.subheader("Ask DriveGuard")
+            if st.button("Clear conversation", key="clear_assistant"):
+                st.session_state.assistant_history = []
+            with st.form("assistant_question", clear_on_submit=True):
+                typed = st.text_input("Your question", placeholder="Ask about fatigue, sleep or SOS...")
+                submitted = st.form_submit_button("Ask")
+            question = typed.strip() if submitted else selected
+            if question:
+                st.session_state.assistant_history.append((question, answer(question)))
+                st.session_state.assistant_history = st.session_state.assistant_history[-30:]
+            if not st.session_state.assistant_history:
+                st.info("Choose a popular question or type your own to get started.")
+            for question, reply in st.session_state.assistant_history:
+                with st.chat_message("user"):
+                    st.write(question)
+                with st.chat_message("assistant"):
+                    st.write(reply)
 
 def session_chats():
     return [st.session_state.get(f"contact_chat_{i}", "").strip() for i in range(5) if st.session_state.get(f"contact_chat_{i}", "").strip()]
