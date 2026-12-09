@@ -1,0 +1,13 @@
+<!doctype html><html><body style="font:14px sans-serif;margin:0"><button id="loc">Get current location</button><p id="status" role="status"></p><script>
+const send=(type,extra={})=>parent.postMessage({isStreamlitMessage:true,type,...extra},"*");
+send("streamlit:componentReady",{apiVersion:1});send("streamlit:setFrameHeight",{height:85});
+document.getElementById("loc").onclick=()=>{
+ const status=document.getElementById("status");
+ if(!navigator.geolocation){status.textContent="Location unavailable";return;}
+ status.textContent="Requesting permission…";
+ navigator.geolocation.getCurrentPosition(p=>{
+ status.textContent="Location captured";
+ send("streamlit:setComponentValue",{value:{lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,timestamp:p.timestamp/1000},dataType:"json"});
+ },()=>{status.textContent="Location denied or unavailable";send("streamlit:setComponentValue",{value:null,dataType:"json"});},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+};
+</script></body></html>

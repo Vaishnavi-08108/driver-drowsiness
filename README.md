@@ -102,7 +102,7 @@ On macOS or Linux, create the environment with a compatible Python interpreter a
 python -m streamlit run src/app.py
 ```
 
-**Current integration limitation:** The dashboard is designed for manual frame capture, but its imports and analytics calls do not currently match the detector and analytics module interfaces on the main branch. These need to be reconciled before the dashboard can be considered runnable end to end. Continuous monitoring is not implemented in this dashboard.
+The hardening branch connects the dashboard to the detector and analytics classes and supports bounded 5–60 second local webcam sessions. Optional calibration uses the first 30 plausible EAR samples while the user keeps their eyes open. This baseline is experimental; it is not independently validated.
 
 ### Tests
 
@@ -121,9 +121,10 @@ The Arduino sketch is intended to receive newline-terminated `ALERT` and `CLEAR`
 - [x] Facial feature extraction module
 - [x] EAR and MAR geometry
 - [x] Rolling-window fatigue classification logic
-- [ ] Reconcile dashboard and core module interfaces
+- [x] Reconcile dashboard and core module interfaces
 - [ ] Validate continuous webcam monitoring and sampling consistency
-- [ ] Add individual calibration and evaluate detection accuracy
+- [x] Implement experimental individual calibration
+- [ ] Evaluate detection accuracy
 - [ ] Integrate and verify hardware and emergency notification workflows
 - [ ] Evaluate performance under varied lighting, camera angles and eyewear
 
@@ -138,3 +139,21 @@ DriveGuard is an educational engineering prototype, not a certified driver-monit
 ---
 
 **DriveGuard** | Computer Vision · Human-Centered Safety · Applied Python Engineering
+
+## Hardening branch verification
+
+Run the new dependency-free tests with `python -m unittest discover -s tests -p 'test_portfolio*.py' -v`. GitHub Actions is configured to compile source and run this subset; existing tests and camera integration still require separate verification.
+
+For optional Telegram alerts, configure DRIVEGUARD_TELEGRAM_TOKEN and DRIVEGUARD_TELEGRAM_CHAT_ID locally, then explicitly opt in through the dashboard. Never commit credentials. Notifications use a 120-second attempt cooldown and a five-second network timeout. Optional manually entered coordinates are supported; live GPS is not implemented.
+
+To evaluate labelled binary predictions, prepare a CSV with actual,predicted columns containing 0 or 1 and run `python -m src.evaluate predictions.csv`. This computes confusion counts, precision, recall, F1 and false-positive rate. No labelled dataset or measured accuracy is claimed.
+
+### Multiple emergency recipients
+
+Set DRIVEGUARD_TELEGRAM_CHAT_ID to a comma-separated list of up to five consenting recipient chat IDs. Duplicate IDs are removed. Delivery runs in a background worker; partial delivery is reported separately. The cooldown applies to notification attempts, not confirmed deliveries. Do not use this prototype as an emergency dispatch service.
+
+See [validation protocol](docs/VALIDATION.md) for acceptance and evaluation requirements.
+
+### Time-weighted closure
+
+The dashboard additionally reports a 10-second elapsed-time closure estimate, excluding missing-face intervals and sampling gaps above 0.5 seconds. It requires at least two seconds of observed coverage for display. The existing frame-based classifier remains the alert decision source. Optional location sharing requires separate consent and manually entered coordinates; it is not automatic GPS tracking.
