@@ -225,13 +225,15 @@ def main():
                 if state != previous_state:
                     alarm.empty()
                     if audio and state in (config.STATE_MILD_FATIGUE, config.STATE_CRITICAL_DROWSY):
-                        import io, wave, math, struct
+                        import io, wave, math, struct, base64
                         buffer = io.BytesIO()
                         with wave.open(buffer, "wb") as wav:
                             wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
                             frequency = 880 if state == config.STATE_CRITICAL_DROWSY else 440
-                            wav.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * frequency * i / 16000))) for i in range(8000)))
-                        alarm.audio(buffer.getvalue(), format="audio/wav", autoplay=True)
+                            wav.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * frequency * i / 16000)) if i % 16000 < 8000 else 0) for i in range(16000)))
+                        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+                        loop = "loop" if state == config.STATE_CRITICAL_DROWSY else ""
+                        alarm.markdown(f'<audio autoplay {loop} style="display:none" src="data:audio/wav;base64,{encoded}"></audio>', unsafe_allow_html=True)
                     previous_state = state
                 outcome = st.session_state.sender.poll()
                 if outcome:
@@ -240,6 +242,7 @@ def main():
     except Exception as exc:
         st.error(f"Monitoring interrupted: {exc}")
     finally:
+        alarm.empty()
         if camera is not None:
             camera.release()
     if not calibrated:
