@@ -1,5 +1,7 @@
 """Opt-in Telegram notification transport for stationary experiments."""
 import json
+import uuid
+from datetime import datetime, timezone
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +19,7 @@ class AlertSender:
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._pending = None
 
-    def submit(self, *, consent=False, location=None):
+    def submit(self, *, consent=False, location=None, snapshot=None):
         if not consent:
             return 'disabled'
         with self._lock:
@@ -25,7 +27,7 @@ class AlertSender:
                 return 'pending'
             if self.clock() - self.last_attempt < self.cooldown:
                 return 'cooldown'
-            self._pending = self._executor.submit(self.send, consent=True, location=location)
+            self._pending = self._executor.submit(self.send, consent=True, location=location, snapshot=snapshot)
             return 'queued'
 
     def poll(self):
@@ -36,7 +38,7 @@ class AlertSender:
             self._pending = None
             return result
 
-    def send(self, *, consent=False, location=None, test=False):
+    def send(self, *, consent=False, location=None, test=False, snapshot=None):
         if not consent:
             return "disabled"
         token = self.token or os.environ.get("DRIVEGUARD_TELEGRAM_TOKEN")
@@ -52,13 +54,22 @@ class AlertSender:
             lat, lon = location
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 return 'invalid location'
-            message += f' User-provided location (not live GPS): https://maps.google.com/?q={lat},{lon}'
+            message += f' Latest supplied location (verify freshness): https://maps.google.com/?q={lat},{lon}'
+        message += '\nTime: ' + datetime.now(timezone.utc).isoformat(timespec='seconds')
         sent = 0
         for chat in chats:
             payload = json.dumps({"chat_id": chat, "text": message}).encode()
             try:
                 req = Request("https://api.telegram.org/bot" + token + "/sendMessage", data=payload, headers={"Content-Type": "application/json"})
-                with urlopen(req, timeout=5) as response:
+                if snapshot:
+                    boundary = uuid.uuid4().hex
+                    parts = []
+                    for key, value in (("chat_id", chat), ("caption", message)):
+                        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n".encode())
+                    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"driver.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".encode() + snapshot + b"\r\n")
+                    parts.append(f"--{boundary}--\r\n".encode())
+                    req = Request("https://api.telegram.org/bot" + token + "/sendPhoto", data=b"".join(parts), headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+                with urlopen(req, timeout=10) as response:
                     sent += bool(json.load(response).get("ok"))
             except Exception:
                 continue
