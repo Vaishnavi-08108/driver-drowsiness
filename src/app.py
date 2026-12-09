@@ -58,6 +58,24 @@ def wellness_page(page):
         if diary:
             st.table([{"Date":d,"Hours":v[0],"Feels rested":v[1]} for d,v in sorted(diary.items(),reverse=True)])
         today = diary.get(date.today().isoformat())
+        st.subheader("Travel Readiness Score")
+        st.caption("Experimental sleep-wellness index only — not a driving safety assessment.")
+        if today:
+            sleep_points = 50 * min(today[0] / 7, 1)
+            rested_points = 25 if today[1] else 0
+            history_points = 25 * min((sum(entries) / len(entries)) / 7, 1)
+            score = round(sleep_points + rested_points + history_points)
+            st.metric("Sleep-wellness score", f"{score}/100")
+            st.progress(score)
+            st.caption(f"Today's sleep: {sleep_points:.0f}/50 · Self-reported rest: {rested_points}/25 · Logged sleep average: {history_points:.0f}/25")
+            if len(entries) < 7:
+                st.caption(f"Limited history: only {len(entries)} of 7 days logged.")
+            if today[0] < 7 or not today[1]:
+                st.warning("Rest recommended. Do not drive while sleepy.")
+            else:
+                st.info("Reported sleep target met. This does not establish fitness to drive.")
+        else:
+            st.info("Log today's sleep to calculate your score.")
         if today and (today[0] < 7 or not today[1]):
             st.warning("Reported short sleep or tiredness. Avoid driving while sleepy.")
         st.info("Adults generally need at least 7 hours of sleep. Sleep duration alone cannot establish fitness to drive. Entries are session-only.")
